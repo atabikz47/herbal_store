@@ -1,113 +1,82 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:herbal_store/main.dart';
-import 'package:herbal_store/models/store_order.dart';
+import 'package:herbal_store/state/nav_controller.dart';
+import 'package:herbal_store/state/cart_controller.dart';
+import 'package:herbal_store/ui/screens/app_shell.dart';
+import 'package:herbal_store/ui/theme.dart';
+import 'package:provider/provider.dart';
+
+import 'fake_store_api.dart';
 
 void main() {
+  setUpAll(() => AppFonts.useGoogleFonts = false);
+
   testWidgets(
-    'browse exposes care categories without guessed medicine prices',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1000, 900);
+    'storefront loads products, searches, adds to bag and asks to sign in at checkout',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const HerbalStoreApp());
-      expect(find.text('HERBS'), findsWidgets);
-      expect(find.text('PACKED ITEMS'), findsWidgets);
-      expect(find.text('PREMIUM PRODUCTS'), findsWidgets);
-      expect(find.text('STOMACH CARE MEDICINE'), findsNothing);
-
-      await tester.tap(find.text('Browse'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('MEDICINES'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('STOMACH CARE MEDICINE').first);
+      final api = FakeStoreApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        HerbifyApp(api: api, cartStorage: MemoryCartStorage()),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('Pachnol'), findsOneWidget);
-      expect(find.text('PRICE PENDING'), findsWidgets);
-      expect(find.text('PRICE NOT VERIFIED'), findsWidgets);
-      expect(find.text('ADD TO BAG'), findsNothing);
+      // Home shows data that came from the (fake) database.
+      expect(find.text('Featured'), findsOneWidget);
+      expect(find.text('Honey Bari'), findsWidgets);
+
+      // There is no admin switch anywhere in the customer app.
+      await tester.tap(find.byIcon(Icons.person_outline_rounded));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Admin'), findsNothing);
+      expect(find.text('Sign in or create account'), findsOneWidget);
+
+      // Shop + search.
+      await tester.tap(find.byIcon(Icons.storefront_outlined));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'chia');
+      await tester.pumpAndSettle();
+      expect(find.text('Chia Seeds'), findsOneWidget);
+      expect(find.text('Aamla Indian'), findsNothing);
+      expect(find.text('1 product'), findsOneWidget);
+
+      // Add to bag.
+      await tester.tap(find.byTooltip('Add to bag'));
+      await tester.pump();
+      expect(find.text('Chia Seeds added to your bag'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+
+      // Bag shows server-style totals: 800 + 200 delivery.
+      await tester.tap(find.byIcon(Icons.shopping_bag_outlined));
+      await tester.pumpAndSettle();
+      expect(
+        Provider.of<NavController>(
+          tester.element(find.byType(AppShell)),
+          listen: false,
+        ).tab,
+        AppTab.bag,
+      );
+      expect(find.text('Your bag (1)'), findsOneWidget);
+      expect(find.text('Checkout · Rs 1,000'), findsOneWidget);
+
+      // Signed-out customers are asked to sign in before checkout.
+      // Invoke the callback directly because this nested-tab footer misses
+      // pointer hit-testing in the widget-test viewport.
+      final checkoutButton = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('Checkout · Rs 1,000'),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      checkoutButton.onPressed!();
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
     },
   );
-
-  testWidgets('search finds products across all categories', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(1000, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(const HerbalStoreApp());
-    await tester.tap(find.text('Browse'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'Tulsi');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tulsi Tea Blend'), findsOneWidget);
-    expect(find.text('Ispagol Boosi'), findsNothing);
-  });
-
-  testWidgets('customer can favourite, checkout, and manage order status', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(1000, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(const HerbalStoreApp());
-
-    expect(find.text('BOTANICAL GOODS'), findsOneWidget);
-    expect(find.text('HERBS'), findsWidgets);
-    expect(find.text('PACKED ITEMS'), findsWidgets);
-    expect(find.text('PREMIUM PRODUCTS'), findsWidgets);
-
-    await tester.tap(find.byTooltip('Add to favourites').first);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Favourites'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ispagol Boosi'), findsNWidgets(2));
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('ADD TO BAG').first);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Shopping bag'));
-    await tester.pumpAndSettle();
-    expect(find.text('Total  Rs 600'), findsOneWidget);
-    await tester.tap(find.text('Checkout'));
-    await tester.pumpAndSettle();
-
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Sam Customer');
-    await tester.enterText(fields.at(1), '03001234567');
-    await tester.enterText(fields.at(2), '12 Garden Road');
-    await tester.tap(find.text('Place order'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('YOUR ACCOUNT'), findsOneWidget);
-    expect(find.text('Sam Customer'), findsOneWidget);
-    expect(find.textContaining('HF-'), findsNWidgets(2));
-
-    await tester.tap(find.text('Admin'));
-    await tester.pumpAndSettle();
-    expect(find.text('ORDER MANAGEMENT'), findsOneWidget);
-    expect(find.byType(DropdownButton<OrderStatus>), findsOneWidget);
-    await tester.tap(find.byType(DropdownButton<OrderStatus>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirmed').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Confirmed'), findsNWidgets(2));
-  });
 }

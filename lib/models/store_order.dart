@@ -1,103 +1,121 @@
-import 'product.dart';
-
-enum PaymentMethod {
-  cashOnDelivery('Cash on delivery'),
-  payOnDelivery('Pay on delivery');
-
-  const PaymentMethod(this.label);
-
-  final String label;
-}
-
 enum OrderStatus {
-  pending('Pending'),
-  confirmed('Confirmed'),
-  preparing('Preparing'),
-  shipped('Shipped'),
-  delivered('Delivered'),
-  cancelled('Cancelled');
+  pending('pending', 'Pending'),
+  confirmed('confirmed', 'Confirmed'),
+  preparing('preparing', 'Preparing'),
+  shipped('shipped', 'On the way'),
+  delivered('delivered', 'Delivered'),
+  cancelled('cancelled', 'Cancelled');
 
-  const OrderStatus(this.label);
+  const OrderStatus(this.dbValue, this.label);
 
+  final String dbValue;
   final String label;
 
-  List<OrderStatus> get allowedNextStatuses => switch (this) {
-    OrderStatus.pending => [OrderStatus.confirmed, OrderStatus.cancelled],
-    OrderStatus.confirmed => [OrderStatus.preparing, OrderStatus.cancelled],
-    OrderStatus.preparing => [OrderStatus.shipped, OrderStatus.cancelled],
-    OrderStatus.shipped => [OrderStatus.delivered],
-    OrderStatus.delivered || OrderStatus.cancelled => const [],
-  };
+  static OrderStatus fromDb(String? value) => OrderStatus.values.firstWhere(
+    (status) => status.dbValue == value,
+    orElse: () => OrderStatus.pending,
+  );
+
+  /// Statuses shown on the progress tracker, in order.
+  static const progressSteps = [
+    OrderStatus.pending,
+    OrderStatus.confirmed,
+    OrderStatus.preparing,
+    OrderStatus.shipped,
+    OrderStatus.delivered,
+  ];
+
+  bool get isActive =>
+      this != OrderStatus.delivered && this != OrderStatus.cancelled;
+
+  bool get canCustomerCancel => this == OrderStatus.pending;
 }
 
 class OrderItem {
   const OrderItem({
-    required this.productId,
     required this.productName,
-    required this.unitPriceRupees,
+    required this.unitPrice,
     required this.quantity,
-  }) : assert(quantity > 0),
-       assert(unitPriceRupees >= 0);
+    required this.lineTotal,
+    this.productId,
+    this.packSize = '',
+  });
 
-  factory OrderItem.fromProduct(Product product, int quantity) {
-    final priceRupees = product.priceRupees;
-    if (priceRupees == null) {
-      throw StateError('Cannot order a product without a verified price.');
-    }
-
+  factory OrderItem.fromMap(Map<String, dynamic> map) {
     return OrderItem(
-      productId: product.id,
-      productName: product.name,
-      unitPriceRupees: priceRupees,
-      quantity: quantity,
+      productId: map['product_id'] as String?,
+      productName: (map['product_name'] as String?) ?? '',
+      packSize: (map['pack_size'] as String?) ?? '',
+      unitPrice: (map['unit_price'] as num?)?.toInt() ?? 0,
+      quantity: (map['quantity'] as num?)?.toInt() ?? 0,
+      lineTotal: (map['line_total'] as num?)?.toInt() ?? 0,
     );
   }
 
-  final String productId;
+  final String? productId;
   final String productName;
-  final int unitPriceRupees;
+  final String packSize;
+  final int unitPrice;
   final int quantity;
-
-  int get totalRupees => unitPriceRupees * quantity;
+  final int lineTotal;
 }
 
 class StoreOrder {
-  StoreOrder({
-    required this.number,
+  const StoreOrder({
+    required this.id,
+    required this.orderNumber,
+    required this.status,
     required this.customerName,
     required this.phone,
     required this.address,
-    required List<OrderItem> items,
-    required this.paymentMethod,
-    this.status = OrderStatus.pending,
-  }) : items = List.unmodifiable(items);
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.total,
+    required this.createdAt,
+    this.city = '',
+    this.notes = '',
+    this.items = const [],
+  });
 
-  final String number;
+  factory StoreOrder.fromMap(Map<String, dynamic> map) {
+    final rawItems = map['order_items'];
+    return StoreOrder(
+      id: map['id'] as String,
+      orderNumber: (map['order_number'] as String?) ?? '',
+      status: OrderStatus.fromDb(map['status'] as String?),
+      customerName: (map['customer_name'] as String?) ?? '',
+      phone: (map['phone'] as String?) ?? '',
+      address: (map['address'] as String?) ?? '',
+      city: (map['city'] as String?) ?? '',
+      notes: (map['notes'] as String?) ?? '',
+      subtotal: (map['subtotal'] as num?)?.toInt() ?? 0,
+      deliveryFee: (map['delivery_fee'] as num?)?.toInt() ?? 0,
+      total: (map['total'] as num?)?.toInt() ?? 0,
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+          DateTime.now(),
+      items: rawItems is List
+          ? rawItems
+                .whereType<Map<String, dynamic>>()
+                .map(OrderItem.fromMap)
+                .toList(growable: false)
+          : const [],
+    );
+  }
+
+  final String id;
+  final String orderNumber;
+  final OrderStatus status;
   final String customerName;
   final String phone;
   final String address;
+  final String city;
+  final String notes;
+  final int subtotal;
+  final int deliveryFee;
+  final int total;
+  final DateTime createdAt;
   final List<OrderItem> items;
-  final PaymentMethod paymentMethod;
-  final OrderStatus status;
 
-  int get totalRupees =>
-      items.fold(0, (total, item) => total + item.totalRupees);
-
-  StoreOrder withStatus(OrderStatus nextStatus) {
-    if (!status.allowedNextStatuses.contains(nextStatus)) {
-      throw StateError(
-        'Cannot change order from ${status.label} to ${nextStatus.label}.',
-      );
-    }
-
-    return StoreOrder(
-      number: number,
-      customerName: customerName,
-      phone: phone,
-      address: address,
-      items: items,
-      paymentMethod: paymentMethod,
-      status: nextStatus,
-    );
-  }
+  int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
 }
