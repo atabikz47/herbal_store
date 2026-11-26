@@ -2,6 +2,5 @@
   "framework": null,
   "buildCommand": null,
   "installCommand": null,
-  "outputDirectory": "deploy",
-  "rewrites": [{ "source": "/((?!.*\.).*)", "destination": "/index.html" }]
+  "outputDirectory": "deploy"
 }
