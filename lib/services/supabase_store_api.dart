@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/category.dart';
+import '../models/assistant_chat.dart';
+import '../models/assistant_reply.dart';
 import '../models/product.dart';
 import '../models/store_order.dart';
 import '../models/store_settings.dart';
@@ -49,6 +52,21 @@ class SupabaseStoreApi implements StoreApi {
     return response.session != null;
   });
 
+  /// Deep link the Android app listens for (see AndroidManifest.xml). It must
+  /// also be listed under Supabase → Authentication → URL Configuration.
+  static const mobileRedirect = 'herbify://login-callback';
+
+  @override
+  Future<void> signInWithGoogle() => _guard(() async {
+    await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      // Web: come back to the page we are on. Mobile: come back via deep link.
+      redirectTo: kIsWeb ? Uri.base.origin : mobileRedirect,
+      authScreenLaunchMode:
+          kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+    );
+  });
+
   @override
   Future<void> sendPasswordReset(String email) =>
       _guard(() => _client.auth.resetPasswordForEmail(email.trim()));
@@ -94,6 +112,47 @@ class SupabaseStoreApi implements StoreApi {
     return row == null ? const StoreSettings() : StoreSettings.fromMap(row);
   });
 
+  @override
+  Future<AssistantReply> askAssistant({
+    required String message,
+    required List<AssistantMessage> history,
+  }) => _guard(() async {
+    final response = await _client.functions.invoke(
+      'herbal-assistant',
+      body: {
+        'message': message,
+        'history': [
+          for (final item in history)
+            {
+              'role': item.isUser ? 'user' : 'assistant',
+              'content': item.content,
+            },
+        ],
+      },
+    );
+    if (response.data is! Map<String, dynamic>) {
+      throw const StoreException(
+        'The assistant returned an invalid response. Please try again.',
+      );
+    }
+    try {
+      return AssistantReply.fromMap(response.data as Map<String, dynamic>);
+    } on FormatException {
+      throw const StoreException(
+        'The assistant returned an invalid response. Please try again.',
+      );
+    } on TypeError {
+      throw const StoreException(
+        'The assistant returned an invalid response. Please try again.',
+      );
+    } on Object catch (error) {
+      if (error is StoreException) rethrow;
+      throw const StoreException(
+        'The assistant reply could not be read. Please try again.',
+      );
+    }
+  });
+
   // ------------------------------------------------------------- profile
 
   @override
@@ -131,13 +190,12 @@ class SupabaseStoreApi implements StoreApi {
   });
 
   @override
-  Future<void> addFavorite(String userId, String productId) =>
-      _guard(() async {
-        await _client.from('favorites').upsert({
-          'user_id': userId,
-          'product_id': productId,
-        }, ignoreDuplicates: true);
-      });
+  Future<void> addFavorite(String userId, String productId) => _guard(() async {
+    await _client.from('favorites').upsert({
+      'user_id': userId,
+      'product_id': productId,
+    }, ignoreDuplicates: true);
+  });
 
   @override
   Future<void> removeFavorite(String userId, String productId) =>
@@ -219,6 +277,35 @@ class SupabaseStoreApi implements StoreApi {
       throw StoreException(_friendlyAuthMessage(error.message));
     } on PostgrestException catch (error) {
       throw StoreException(_friendlyDbMessage(error));
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final message = details is Map
+          ? details['error'] ?? details['message']
+          : details;
+      final detail = message is String && message.trim().isNotEmpty
+          ? message.trim().substring(
+              0,
+              message.trim().length > 300 ? 300 : message.trim().length,
+            )
+          : null;
+      if (error.status == 0) {
+        throw StoreException(
+          detail == null
+              ? 'Could not connect to the assistant. Check your internet '
+                    'connection and try again.'
+              : 'Could not connect to the assistant: $detail',
+        );
+      }
+      throw StoreException(
+        detail == null
+            ? 'The assistant service returned an error '
+                  '(HTTP ${error.status}). Please try again.'
+            : 'Assistant error (HTTP ${error.status}): $detail',
+      );
+    } on FormatException {
+      throw const StoreException(
+        'The server returned an invalid response. Please try again.',
+      );
     } catch (error) {
       final text = error.toString();
       if (text.contains('SocketException') ||

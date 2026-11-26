@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:herbal_store/models/category.dart';
+import 'package:herbal_store/models/assistant_chat.dart';
+import 'package:herbal_store/models/assistant_reply.dart';
 import 'package:herbal_store/models/product.dart';
 import 'package:herbal_store/models/store_order.dart';
 import 'package:herbal_store/models/store_settings.dart';
@@ -65,6 +67,16 @@ const testProducts = [
   ),
 ];
 
+const assistantTestProduct = Product(
+  id: 'assistant-test-product',
+  slug: 'assistant-test-product',
+  name: 'Assistant test product',
+  categoryId: 'herbs',
+  description: 'Test store benefit and usage.',
+  price: 350,
+  stock: 1,
+);
+
 /// In-memory [StoreApi] used by tests — no network required.
 class FakeStoreApi implements StoreApi {
   FakeStoreApi({
@@ -84,6 +96,7 @@ class FakeStoreApi implements StoreApi {
   final List<StoreOrder> orders = [];
   List<CheckoutLine>? lastCheckout;
   String? failCheckoutWith;
+  int signUpCalls = 0;
   int _orderNumber = 1000;
 
   @override
@@ -112,10 +125,18 @@ class FakeStoreApi implements StoreApi {
     required String fullName,
     required String phone,
   }) async {
+    signUpCalls++;
     _userId = 'user-1';
     _email = email;
     _auth.add(_userId);
     return true;
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    _userId = 'user-1';
+    _email = 'google.user@example.com';
+    _auth.add(_userId);
   }
 
   @override
@@ -136,6 +157,20 @@ class FakeStoreApi implements StoreApi {
 
   @override
   Future<StoreSettings> fetchSettings() async => settings;
+
+  @override
+  Future<AssistantReply> askAssistant({
+    required String message,
+    required List<AssistantMessage> history,
+  }) async => const AssistantReply(
+    message: 'I can help you find store products using their listed details.',
+    recommendations: [
+      AssistantRecommendation(
+        product: assistantTestProduct,
+        evidence: 'Test store benefit and usage.',
+      ),
+    ],
+  );
 
   @override
   Future<UserProfile?> fetchProfile(String userId) async =>

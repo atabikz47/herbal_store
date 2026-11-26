@@ -8,7 +8,9 @@ herbal_store/
 ├── test/                Unit + widget tests (run without internet)
 ├── supabase/
 │   ├── 01_schema.sql    Tables, security rules, checkout function, image storage
-│   └── 02_seed.sql      Optional starter products + categories for a new store
+│   ├── 02_seed.sql      Optional starter products + categories for a new store
+│   ├── 03_ai_rate_limit.sql  Persistent rate limit for the AI assistant
+│   └── functions/herbal-assistant/  Groq-backed product assistant
 ```
 
 The admin website is a separate project and is not included in this repository.
@@ -58,7 +60,55 @@ The admin website is a separate project and is not included in this repository.
 (Alternative, without editing the file:
 `flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co --dart-define=SUPABASE_ANON_KEY=eyJ...`)
 
-## 3 · Admin website
+## 3 · AI product assistant and WhatsApp contact
+
+The home screen includes an AI product assistant and a WhatsApp contact button
+for **03345024820**. The assistant uses Groq's `openai/gpt-oss-20b` model
+through a Supabase Edge Function. The API key is stored on the server, never
+in the Flutter app. The assistant is grounded in current active catalogue rows
+rather than fine-tuned:
+it only displays products that have a price, are not out of stock, and have a
+written description. Product descriptions should contain accurate, reviewed
+benefits and usage information. If the store has not documented those details,
+the assistant will not use that product for a recommendation. In the store
+admin, record label-verified details in each product description, for example:
+`Benefits: ... Usage: ... Precautions: ...`. Do not add claims that are not
+supported by the product label or a qualified professional.
+
+To enable it:
+
+1. Create a Groq API key in the Groq Console. Review Groq's current API
+   pricing, quota, and data-use terms before using the service. Tell customers
+   not to include names, contact details, or sensitive health information.
+2. Install Node.js LTS if needed, then open PowerShell and run
+   `supabase/deploy-herbal-assistant.ps1`. The first time, answer `N` when
+   asked whether the assistant has already been set up. Answer `Y` to save
+   your Groq key; when deploying later, answer `N` to keep the existing key
+   or `Y` to rotate it. The script securely prompts for a Supabase Personal
+   Access Token, applies the rate-limit SQL during initial setup, saves the
+   Groq key as a server-side Supabase secret when requested, and deploys the
+   function. Prompts do not echo secrets, and the temporary key file is
+   removed when the script finishes. Create a token at
+   `https://supabase.com/dashboard/account/tokens`. Do not paste either secret
+   into the app or a public repository.
+3. Supabase supplies the project URL and server keys to Edge Functions. Never
+   put `GROQ_API_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in Flutter or a build
+   define.
+4. Keep each product's description current in the store admin. The assistant
+   does not train on customer conversations or create product facts.
+
+The function uses a per-IP limit of 20 requests per hour. Serious symptom
+phrases trigger a fixed professional-care response without a product
+recommendation. This is a product finder, not a medical service. For medical
+advice, customers can use the WhatsApp contact button.
+
+The assistant requests strict JSON-schema responses and validates every
+product recommendation against the current catalogue. The Groq GPT-OSS request
+uses the model's default sampling settings. If a model request fails, the
+function logs the provider's HTTP status and error details for troubleshooting
+and returns a customer-friendly message without exposing the stored API key.
+
+## 4 · Admin website
 
 The admin website source is not part of this repository, so there is no admin
 panel to run or deploy from this project. The database schema supports admin
@@ -116,3 +166,27 @@ flutter test
 
 `test/store_logic_test.dart` covers the bag, catalogue search/sort, delivery fees and
 checkout rules; `test/widget_test.dart` runs the storefront with a fake backend.
+
+---
+
+## 4 · Web app + Google sign-in
+
+**Web build (customer site + admin panel, one upload):** from `herbal_store_v2/` run
+`.\build_web.ps1`, then upload the `dist/` folder to any static host
+(Netlify, Cloudflare Pages, Firebase Hosting…). The store is at `/`, the admin
+panel at `/admin/`. Both use the same Supabase project.
+
+**Google sign-in setup (one time):**
+1. Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID*
+   → **Web application**. Add this Authorized redirect URI:
+   `https://lwpgbezayqujjdprppii.supabase.co/auth/v1/callback`
+2. Supabase → Authentication → Providers → **Google** → enable, paste the
+   Client ID and Client Secret.
+3. Supabase → Authentication → URL Configuration:
+   - *Site URL*: your web address (e.g. `https://yourdomain.com`)
+   - *Redirect URLs*: add `https://yourdomain.com`, `http://localhost:*`
+     (for testing) and `herbify://login-callback` (Android app).
+
+**Play Store:** change `applicationId` / `namespace` in
+`android/app/build.gradle.kts` from `com.example.herbal_store` (Play rejects
+`com.example`), create a signing key, then `flutter build appbundle --release`.

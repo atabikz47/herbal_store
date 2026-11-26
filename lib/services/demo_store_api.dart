@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import '../models/category.dart';
+import '../models/assistant_chat.dart';
+import '../models/assistant_reply.dart';
 import '../models/product.dart';
 import '../models/store_order.dart';
 import '../models/store_settings.dart';
@@ -119,6 +121,13 @@ class DemoStoreApi implements StoreApi {
   }
 
   @override
+  Future<void> signInWithGoogle() async {
+    _userId = 'user-1';
+    _email = 'google.user@example.com';
+    _auth.add(_userId);
+  }
+
+  @override
   Future<void> sendPasswordReset(String email) async {}
 
   @override
@@ -136,6 +145,16 @@ class DemoStoreApi implements StoreApi {
 
   @override
   Future<StoreSettings> fetchSettings() async => settings;
+
+  @override
+  Future<AssistantReply> askAssistant({
+    required String message,
+    required List<AssistantMessage> history,
+  }) async {
+    throw const StoreException(
+      'The AI assistant needs a connected Supabase project.',
+    );
+  }
 
   @override
   Future<UserProfile?> fetchProfile(String userId) async =>

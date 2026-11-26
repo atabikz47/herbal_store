@@ -7,9 +7,11 @@ import '../../state/catalog_controller.dart';
 import '../../state/nav_controller.dart';
 import '../../state/session_controller.dart';
 import '../../utils/format.dart';
+import '../contact_actions.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/product_card.dart';
+import 'assistant_screen.dart';
 import 'favorites_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -53,6 +55,17 @@ class HomeScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.page),
                 child: _HeroBanner(onShop: () => nav.openShop()),
+              ),
+            ),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  0,
+                  AppSpacing.page,
+                  20,
+                ),
+                child: _AssistantActions(),
               ),
             ),
             SliverToBoxAdapter(child: _TrustRow(catalog: catalog)),
@@ -110,6 +123,67 @@ class HomeScreen extends StatelessWidget {
     }
 
     return Scaffold(body: SafeArea(bottom: false, child: body));
+  }
+}
+
+class _AssistantActions extends StatelessWidget {
+  const _AssistantActions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AssistantScreen(),
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.forest,
+              minimumSize: const Size.fromHeight(64),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
+              ),
+            ),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 23),
+            label: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Ask our herbal assistant'),
+                Text(
+                  'Find products for your needs',
+                  style: TextStyle(
+                    color: AppColors.sage,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => openDoctorWhatsApp(context),
+            icon: const Icon(Icons.chat_rounded, color: Color(0xFF168A55)),
+            label: const Text('Consult a professional on WhatsApp'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.forest,
+              side: const BorderSide(color: AppColors.line),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

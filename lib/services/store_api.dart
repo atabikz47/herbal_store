@@ -1,4 +1,6 @@
 import '../models/category.dart';
+import '../models/assistant_chat.dart';
+import '../models/assistant_reply.dart';
 import '../models/product.dart';
 import '../models/store_order.dart';
 import '../models/store_settings.dart';
@@ -66,12 +68,22 @@ abstract class StoreApi {
     required String phone,
   });
 
+  /// Starts Google sign-in / sign-up (same call for both: Supabase creates the
+  /// account on first use). On the web the page redirects to Google and comes
+  /// back signed in; on Android it opens the browser and returns through the
+  /// `herbify://login-callback` link. Success is reported by [authUserChanges].
+  Future<void> signInWithGoogle();
+
   Future<void> sendPasswordReset(String email);
   Future<void> signOut();
 
   Future<List<Category>> fetchCategories();
   Future<List<Product>> fetchProducts();
   Future<StoreSettings> fetchSettings();
+  Future<AssistantReply> askAssistant({
+    required String message,
+    required List<AssistantMessage> history,
+  });
 
   Future<UserProfile?> fetchProfile(String userId);
   Future<void> updateProfile(UserProfile profile);

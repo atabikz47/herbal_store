@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/store_api.dart';
-import '../../state/catalog_controller.dart';
 import '../../state/favorites_controller.dart';
 import '../../state/nav_controller.dart';
 import '../../state/orders_controller.dart';
@@ -57,7 +57,10 @@ class _SignedOutAccount extends StatelessWidget {
               Text(
                 'Create an account to check out faster, save favourites '
                 'and track your deliveries.',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.8), height: 1.45),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.8),
+                  height: 1.45,
+                ),
               ),
               const SizedBox(height: 18),
               FilledButton(
@@ -72,7 +75,7 @@ class _SignedOutAccount extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const _ContactTile(),
+        const _AboutUsSection(),
       ],
     );
   }
@@ -178,7 +181,10 @@ class _SignedInAccount extends StatelessWidget {
             children: [
               _StatTile(label: 'Orders', value: '${orders.orders.length}'),
               const SizedBox(width: 10),
-              _StatTile(label: 'In progress', value: '${orders.activeOrders.length}'),
+              _StatTile(
+                label: 'In progress',
+                value: '${orders.activeOrders.length}',
+              ),
               const SizedBox(width: 10),
               _StatTile(label: 'Favourites', value: '$favoritesCount'),
             ],
@@ -195,7 +201,9 @@ class _SignedInAccount extends StatelessWidget {
                       ? 'Add your delivery address'
                       : addressLine,
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const EditProfileScreen()),
+                    MaterialPageRoute<void>(
+                      builder: (_) => const EditProfileScreen(),
+                    ),
                   ),
                 ),
                 const Divider(indent: 64),
@@ -203,7 +211,8 @@ class _SignedInAccount extends StatelessWidget {
                   icon: Icons.receipt_long_outlined,
                   title: 'My orders',
                   subtitle: 'Track deliveries and order history',
-                  onTap: () => context.read<NavController>().goTo(AppTab.orders),
+                  onTap: () =>
+                      context.read<NavController>().goTo(AppTab.orders),
                 ),
                 const Divider(indent: 64),
                 _MenuTile(
@@ -211,14 +220,16 @@ class _SignedInAccount extends StatelessWidget {
                   title: 'Favourites',
                   subtitle: 'Products you saved',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const FavoritesScreen()),
+                    MaterialPageRoute<void>(
+                      builder: (_) => const FavoritesScreen(),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          const _ContactTile(),
+          const _AboutUsSection(),
           const SizedBox(height: 12),
           Panel(
             padding: EdgeInsets.zero,
@@ -235,25 +246,125 @@ class _SignedInAccount extends StatelessWidget {
   }
 }
 
-class _ContactTile extends StatelessWidget {
-  const _ContactTile();
+class _AboutUsSection extends StatelessWidget {
+  const _AboutUsSection();
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.select<CatalogController, (String, String)>(
-      (catalog) => (catalog.settings.storeName, catalog.settings.contactPhone),
-    );
-    final phone = settings.$2.trim();
     return Panel(
-      padding: EdgeInsets.zero,
-      child: _MenuTile(
-        icon: Icons.support_agent_rounded,
-        title: 'Help & contact',
-        subtitle: phone.isEmpty
-            ? 'Questions about an order? We’re here to help.'
-            : 'Call or WhatsApp ${settings.$1}: $phone',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('About Us', style: displayStyle(size: 21)),
+          const SizedBox(height: 10),
+          const Text(
+            'Welcome to our Herbal Store a platform created to make quality '
+            'herbal products and traditional wellness solutions more accessible.',
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'We offer a carefully selected range of herbal products along '
+            'with useful information about their uses and benefits. Our goal '
+            'is to provide customers with a simple, convenient, and '
+            'trustworthy way to explore and purchase herbal products.',
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'We believe in combining traditional herbal knowledge with '
+            'modern technology to create a better wellness experience for '
+            'everyone.',
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 20),
+          Text('Meet the Founder', style: displayStyle(size: 18)),
+          const SizedBox(height: 8),
+          const Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Atabik Zahid',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(text: ' — Founder'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: 'Our store was founded by '),
+                TextSpan(
+                  text: 'Atabik Zahid',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(
+                  text:
+                      ' with the vision of bringing traditional herbal '
+                      'products into a modern, easy-to-use digital platform.',
+                ),
+              ],
+            ),
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Through this store, Atabik aims to make herbal products more '
+            'accessible while helping customers discover products that may '
+            'suit their wellness needs. The platform combines an online '
+            'herbal store with technology-driven features, including an '
+            'AI-powered assistant designed to help users explore relevant '
+            'products.',
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Our mission is simple to make natural wellness more accessible, '
+            'convenient, and understandable through technology.',
+            style: TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          Row(
+            children: [
+              const Icon(Icons.phone_outlined, color: AppColors.forest),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  '03009117094',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Call 03009117094',
+                onPressed: () => _openContact(
+                  context,
+                  Uri(scheme: 'tel', path: '03009117094'),
+                ),
+                icon: const Icon(Icons.call_outlined),
+              ),
+              IconButton(
+                tooltip: 'WhatsApp 03009117094',
+                onPressed: () =>
+                    _openContact(context, Uri.https('wa.me', '/923009117094')),
+                icon: const Icon(Icons.chat_rounded),
+              ),
+            ],
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _openContact(BuildContext context, Uri uri) async {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the contact app.')),
+      );
+    }
   }
 }
 
@@ -305,19 +416,26 @@ class _MenuTile extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radius)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
+      ),
       leading: Container(
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: color == AppColors.danger ? const Color(0xFFF4E1DF) : AppColors.sage,
+          color: color == AppColors.danger
+              ? const Color(0xFFF4E1DF)
+              : AppColors.sage,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(icon, color: color, size: 20),
       ),
       title: Text(
         title,
-        style: TextStyle(fontWeight: FontWeight.w600, color: color == AppColors.danger ? color : AppColors.ink),
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: color == AppColors.danger ? color : AppColors.ink,
+        ),
       ),
       subtitle: subtitle == null
           ? null

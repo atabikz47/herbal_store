@@ -34,16 +34,53 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
+  final _confirmEmail = TextEditingController();
   final _password = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
   _AuthMode _mode = _AuthMode.signIn;
   bool _busy = false;
   bool _obscure = true;
+  bool _closed = false;
+  late final SessionController _sessionController;
+
+  @override
+  void initState() {
+    super.initState();
+    // Google sign-in on Android returns through a deep link while this screen
+    // is still open, so close it as soon as a session appears.
+    _sessionController = context.read<SessionController>()
+      ..addListener(_onSessionChanged);
+  }
+
+  void _onSessionChanged() {
+    if (_sessionController.isSignedIn) _finish();
+  }
+
+  /// Closes the screen exactly once, reporting success.
+  void _finish() {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.of(context).pop(true);
+  }
+
+  Future<void> _google() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _sessionController.signInWithGoogle();
+    } on StoreException catch (error) {
+      if (mounted) showMessage(context, error.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
+    _sessionController.removeListener(_onSessionChanged);
     _email.dispose();
+    _confirmEmail.dispose();
     _password.dispose();
     _name.dispose();
     _phone.dispose();
@@ -61,17 +98,17 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       if (_mode == _AuthMode.signIn) {
         await session.signIn(email: _email.text, password: _password.text);
-        if (mounted) Navigator.of(context).pop(true);
+        _finish();
       } else {
         final signedIn = await session.signUp(
-          email: _email.text,
+          email: _email.text.trim(),
           password: _password.text,
           fullName: _name.text,
           phone: _phone.text,
         );
         if (!mounted) return;
         if (signedIn) {
-          Navigator.of(context).pop(true);
+          _finish();
         } else {
           await showDialog<void>(
             context: context,
@@ -220,6 +257,31 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? null
                             : 'Enter a valid email address',
                       ),
+                      if (isSignUp) ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _confirmEmail,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          decoration: const InputDecoration(
+                            labelText: 'Confirm email',
+                            prefixIcon: Icon(Icons.mark_email_read_outlined),
+                          ),
+                          validator: (value) {
+                            final confirmation = value?.trim() ?? '';
+                            if (!_emailPattern.hasMatch(confirmation)) {
+                              return 'Enter a valid email address';
+                            }
+                            if (confirmation.toLowerCase() !=
+                                _email.text.trim().toLowerCase()) {
+                              return 'Email addresses do not match';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _password,
@@ -275,6 +337,37 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                               )
                             : Text(isSignUp ? 'Create account' : 'Sign in'),
+                      ),
+                      const SizedBox(height: 16),
+                      const Row(
+                        children: [
+                          Expanded(child: Divider()),
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(
+                              'or',
+                              style: TextStyle(color: AppColors.muted),
+                            ),
+                          ),
+                          Expanded(child: Divider()),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _google,
+                        icon: const Text(
+                          'G',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF4285F4),
+                          ),
+                        ),
+                        label: Text(
+                          isSignUp
+                              ? 'Sign up with Google'
+                              : 'Continue with Google',
+                        ),
                       ),
                     ],
                   ),

@@ -83,6 +83,10 @@ class SessionController extends ChangeNotifier {
     return signedIn;
   }
 
+  /// Opens Google's account chooser. The signed-in state arrives through the
+  /// auth stream (after a redirect on web / a deep link on Android).
+  Future<void> signInWithGoogle() => _api.signInWithGoogle();
+
   Future<void> sendPasswordReset(String email) =>
       _api.sendPasswordReset(email);
 

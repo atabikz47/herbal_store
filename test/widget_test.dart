@@ -27,8 +27,41 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Home shows data that came from the (fake) database.
+      // The store contact and assistant actions are immediately discoverable.
+      expect(find.text('Consult a professional on WhatsApp'), findsOneWidget);
+
+      await tester.tap(find.text('Ask our herbal assistant'));
+      await tester.pumpAndSettle();
+      expect(find.text('Herbal assistant'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextField),
+        'Show me products with documented details',
+      );
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'I can help you find store products using their listed details.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Assistant test product'), findsOneWidget);
+      expect(find.text('“Test store benefit and usage.”'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Browse below the assistant actions to reach the product rails.
+      await tester.scrollUntilVisible(
+        find.text('Featured'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Featured'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Honey Bari'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Honey Bari'), findsWidgets);
 
       // There is no admin switch anywhere in the customer app.
