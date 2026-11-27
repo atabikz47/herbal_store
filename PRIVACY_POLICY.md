@@ -2,7 +2,7 @@
 
 **Last updated:** 27 November 2026
 
-Herbify ("we", "our", "us") is a herbal store app for Android (package: `com.azmin.herbify`). This Privacy Policy explains what information the app collects, how we use it, and the choices you have. By using Herbify you agree to this policy.
+Herbify ("we", "our", "us") is a herbal store app for Android (package: `com.herbify`). This Privacy Policy explains what information the app collects, how we use it, and the choices you have. By using Herbify you agree to this policy.
 
 ## 1. Information We Collect
 
