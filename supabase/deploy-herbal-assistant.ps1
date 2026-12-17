@@ -6,30 +6,49 @@ $rateLimitSql = Join-Path $PSScriptRoot '03_ai_rate_limit.sql'
 $nodeDirectory = 'C:\Program Files\nodejs'
 $temporaryEnvFile = $null
 $accessToken = $null
-$groqApiKey = $null
+$groqApiKeys = $null
 
-function Read-HiddenValue {
+function Read-ClipboardValue {
   param([Parameter(Mandatory = $true)][string]$Prompt)
 
-  $secureValue = Read-Host -Prompt $Prompt -AsSecureString
-  if ($secureValue.Length -eq 0) {
-    throw 'A required value was not provided.'
+  if (-not (Get-Command Get-Clipboard -ErrorAction SilentlyContinue)) {
+    throw 'Get-Clipboard is unavailable. Use Windows PowerShell on Windows.'
   }
 
-  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureValue)
-  try {
-    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+  Write-Host $Prompt
+  [void](Read-Host 'After copying the value, press Enter here')
+
+  $clipboardText = Get-Clipboard -Raw
+  if ([string]::IsNullOrWhiteSpace($clipboardText)) {
+    throw 'The clipboard is empty. Copy the requested value and try again.'
   }
-  finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    $secureValue.Dispose()
+
+  return $clipboardText.Trim()
+}
+
+function Read-GroqKeyPoolFromClipboard {
+  $clipboardValue = Read-ClipboardValue (
+    'Copy one or more Groq API keys, separated by commas or new lines.'
+  )
+  $keys = @(
+    $clipboardValue -split '[,\r\n]+' |
+      ForEach-Object { $_.Trim() } |
+      Where-Object { $_.Length -gt 0 }
+  )
+  if ($keys.Count -eq 0) {
+    throw 'Provide at least one Groq API key.'
   }
+  if (@($keys | Where-Object { -not $_.StartsWith('gsk_', [StringComparison]::Ordinal) }).Count -gt 0) {
+    throw 'Each clipboard entry must be a Groq API key beginning with gsk_.'
+  }
+
+  return ($keys -join ',')
 }
 
 function Invoke-SupabaseCli {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
 
-  & npx.cmd --yes supabase @Arguments
+  & npx.cmd --yes supabase@3 @Arguments
   if ($LASTEXITCODE -ne 0) {
     throw "Supabase CLI failed with exit code $LASTEXITCODE."
   }
@@ -49,35 +68,39 @@ try {
   $setupComplete = (
     Read-Host 'Has the assistant already been set up once? (Y/N)'
   ).Trim().ToUpperInvariant() -eq 'Y'
-  Write-Host 'The Supabase token is entered at a hidden prompt.'
-  $accessToken = Read-HiddenValue 'Paste your Supabase Personal Access Token'
+  $accessToken = Read-ClipboardValue (
+    'Copy the SUPABASE Personal Access Token (starts with sbp_; not a Groq key) to the clipboard.'
+  )
+  if (-not $accessToken.StartsWith('sbp_', [StringComparison]::Ordinal)) {
+    throw 'Wrong token type. Copy a Supabase Personal Access Token beginning with sbp_, not a Groq API key.'
+  }
   $env:SUPABASE_ACCESS_TOKEN = $accessToken
 
   if (-not $setupComplete) {
     Write-Host 'Applying the rate-limit SQL to the configured Supabase project...'
-    Invoke-SupabaseCli db query --linked --project-ref $projectRef --file $rateLimitSql
+    Invoke-SupabaseCli db query "--remote=$projectRef" --file $rateLimitSql
   }
 
   $updateGroqKey = (
     Read-Host 'Do you need to save or update the Groq API key? (Y/N)'
   ).Trim().ToUpperInvariant() -eq 'Y'
   if ($updateGroqKey) {
-    $groqApiKey = Read-HiddenValue 'Paste your Groq API key'
+    $groqApiKeys = Read-GroqKeyPoolFromClipboard
     $temporaryEnvFile = Join-Path ([IO.Path]::GetTempPath()) (
       'herbal-store-groq-' + [Guid]::NewGuid().ToString('N') + '.env'
     )
     [IO.File]::WriteAllText(
       $temporaryEnvFile,
-      "GROQ_API_KEY=$groqApiKey",
+      "GROQ_API_KEYS=$groqApiKeys",
       [Text.UTF8Encoding]::new($false)
     )
 
-    Write-Host 'Saving the Groq key as a Supabase server secret...'
-    Invoke-SupabaseCli secrets set --project-ref $projectRef --env-file $temporaryEnvFile
+    Write-Host 'Saving the Groq key pool as a Supabase server secret...'
+    Invoke-SupabaseCli secrets set "--remote=$projectRef" --env-file $temporaryEnvFile
   }
 
   Write-Host 'Deploying the Herbal Store assistant...'
-  Invoke-SupabaseCli functions deploy herbal-assistant --project-ref $projectRef --use-api
+  Invoke-SupabaseCli functions deploy herbal-assistant "--remote=$projectRef" --use-api
 
   Write-Host 'Deployment complete. Open the app and test the Herbal assistant.'
 }
@@ -87,5 +110,5 @@ finally {
   }
   Remove-Item Env:\SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
   $accessToken = $null
-  $groqApiKey = $null
+  $groqApiKeys = $null
 }

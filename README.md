@@ -82,18 +82,15 @@ To enable it:
    not to include names, contact details, or sensitive health information.
 2. Install Node.js LTS if needed, then open PowerShell and run
    `supabase/deploy-herbal-assistant.ps1`. The first time, answer `N` when
-   asked whether the assistant has already been set up. Answer `Y` to save
-   your Groq key; when deploying later, answer `N` to keep the existing key
-   or `Y` to rotate it. The script securely prompts for a Supabase Personal
-   Access Token, applies the rate-limit SQL during initial setup, saves the
-   Groq key as a server-side Supabase secret when requested, and deploys the
-   function. Prompts do not echo secrets, and the temporary key file is
-   removed when the script finishes. Create a token at
-   `https://supabase.com/dashboard/account/tokens`. Do not paste either secret
-   into the app or a public repository.
-3. Supabase supplies the project URL and server keys to Edge Functions. Never
-   put `GROQ_API_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in Flutter or a build
-   define.
+   asked whether the assistant has already been set up. Use `Y` on later
+   deployments to skip the rate-limit SQL. Follow the clipboard prompts for
+   a [Supabase access token](https://supabase.com/dashboard/account/tokens).
+   To save or replace the key pool, answer `Y` at the key prompt and copy one
+   or more valid Groq keys separated by commas or new lines. Answer `N` to
+   retain the existing keys. Clear the clipboard after setup.
+3. Supabase supplies the project URL and server keys to Edge Functions. Keep
+   `GROQ_API_KEYS`, the older `GROQ_API_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`
+   out of Flutter, build defines and version control.
 4. Keep each product's description current in the store admin. The assistant
    does not train on customer conversations or create product facts.
 
@@ -102,11 +99,19 @@ phrases trigger a fixed professional-care response without a product
 recommendation. This is a product finder, not a medical service. For medical
 advice, customers can use the WhatsApp contact button.
 
-The assistant requests strict JSON-schema responses and validates every
-product recommendation against the current catalogue. The Groq GPT-OSS request
-uses the model's default sampling settings. If a model request fails, the
-function logs the provider's HTTP status and error details for troubleshooting
-and returns a customer-friendly message without exposing the stored API key.
+Groq selects references to excerpts from currently available products. The
+function resolves these against the same catalogue and returns exact quotes.
+It retries a rejected or unreadable structured response once in JSON object
+mode. Exact price lookups use the catalogue directly.
+
+The function uses `GROQ_API_KEYS` when configured, with `GROQ_API_KEY` as the
+single-key alternative. If Groq rejects a key, check the one-based `keySlot`
+in the function logs. A worker skips invalid keys until it restarts. Replace
+the key pool to remove a revoked key permanently. Keys on the same account
+share its quota.
+
+Run `node --test supabase/tests/herbal-assistant.test.mjs` with Node 22.18+
+for offline function tests and `flutter test` for the customer app.
 
 ## 4 · Admin website
 

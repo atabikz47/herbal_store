@@ -2,7 +2,7 @@ name: herbal_store
 description: "Herbify — herbal store customer app powered by Supabase."
 publish_to: 'none'
 
-version: 2.0.0+2
+version: 2.0.3+6
 
 environment:
   sdk: ^3.8.0

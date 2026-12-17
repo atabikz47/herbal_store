@@ -1,4 +1,4 @@
-package com.example.herbal_store
+package com.herbify
 
 import io.flutter.embedding.android.FlutterActivity
 

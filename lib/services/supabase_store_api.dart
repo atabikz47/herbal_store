@@ -62,8 +62,9 @@ class SupabaseStoreApi implements StoreApi {
       OAuthProvider.google,
       // Web: come back to the page we are on. Mobile: come back via deep link.
       redirectTo: kIsWeb ? Uri.base.origin : mobileRedirect,
-      authScreenLaunchMode:
-          kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+      authScreenLaunchMode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
     );
   });
 
@@ -117,19 +118,26 @@ class SupabaseStoreApi implements StoreApi {
     required String message,
     required List<AssistantMessage> history,
   }) => _guard(() async {
-    final response = await _client.functions.invoke(
-      'herbal-assistant',
-      body: {
-        'message': message,
-        'history': [
-          for (final item in history)
-            {
-              'role': item.isUser ? 'user' : 'assistant',
-              'content': item.content,
-            },
-        ],
-      },
-    );
+    final response = await _client.functions
+        .invoke(
+          'herbal-assistant',
+          body: {
+            'message': message,
+            'history': [
+              for (final item in history)
+                {
+                  'role': item.isUser ? 'user' : 'assistant',
+                  'content': item.content,
+                },
+            ],
+          },
+        )
+        .timeout(
+          const Duration(seconds: 35),
+          onTimeout: () => throw const StoreException(
+            'The assistant took too long to reply. Please try again.',
+          ),
+        );
     if (response.data is! Map<String, dynamic>) {
       throw const StoreException(
         'The assistant returned an invalid response. Please try again.',
@@ -278,30 +286,14 @@ class SupabaseStoreApi implements StoreApi {
     } on PostgrestException catch (error) {
       throw StoreException(_friendlyDbMessage(error));
     } on FunctionException catch (error) {
-      final details = error.details;
-      final message = details is Map
-          ? details['error'] ?? details['message']
-          : details;
-      final detail = message is String && message.trim().isNotEmpty
-          ? message.trim().substring(
-              0,
-              message.trim().length > 300 ? 300 : message.trim().length,
-            )
-          : null;
-      if (error.status == 0) {
-        throw StoreException(
-          detail == null
-              ? 'Could not connect to the assistant. Check your internet '
-                    'connection and try again.'
-              : 'Could not connect to the assistant: $detail',
-        );
-      }
-      throw StoreException(
-        detail == null
-            ? 'The assistant service returned an error '
-                  '(HTTP ${error.status}). Please try again.'
-            : 'Assistant error (HTTP ${error.status}): $detail',
-      );
+      throw StoreException(switch (error.status) {
+        0 =>
+          'Could not connect to the assistant. Check your internet connection and try again.',
+        400 => 'Enter a message of up to 1,000 characters.',
+        429 => 'Too many messages. Please try again in about an hour.',
+        _ =>
+          'The assistant is temporarily unavailable. Please try again shortly.',
+      });
     } on FormatException {
       throw const StoreException(
         'The server returned an invalid response. Please try again.',

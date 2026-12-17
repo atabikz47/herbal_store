@@ -18,6 +18,7 @@ class AssistantScreen extends StatefulWidget {
 class _AssistantScreenState extends State<AssistantScreen> {
   final _input = TextEditingController();
   final _scrollController = ScrollController();
+  final _history = <AssistantMessage>[];
   final List<_ChatEntry> _messages = [
     const _ChatEntry(
       text:
@@ -38,14 +39,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final message = _input.text.trim();
     if (message.isEmpty || _isSending) return;
 
-    final history = _messages
-        .where((entry) => !entry.isError)
-        .skip(1)
-        .map(
-          (entry) =>
-              AssistantMessage(isUser: entry.isUser, content: entry.text),
-        )
-        .toList(growable: false);
     setState(() {
       _messages.add(_ChatEntry(text: message, isUser: true));
       _input.clear();
@@ -56,20 +49,26 @@ class _AssistantScreenState extends State<AssistantScreen> {
     try {
       final reply = await context.read<StoreApi>().askAssistant(
         message: message,
-        history: history,
+        history: List.unmodifiable(_history),
       );
       if (!mounted) return;
+      // The function accepts the last two successful exchanges. Failed
+      // questions and retry attempts should not become new context.
+      _history.add(AssistantMessage(isUser: true, content: message));
+      _history.add(AssistantMessage(isUser: false, content: reply.message));
+      if (_history.length > 4) _history.removeRange(0, 2);
       setState(() => _messages.add(_ChatEntry.fromReply(reply)));
       _scrollToLatest();
     } on StoreException catch (error) {
       if (!mounted) return;
+      if (_input.text.isEmpty) {
+        _input.value = TextEditingValue(
+          text: message,
+          selection: TextSelection.collapsed(offset: message.length),
+        );
+      }
       setState(
-        () => _messages.add(
-          _ChatEntry(
-            text: 'I could not get a reply: ${error.message}',
-            isError: true,
-          ),
-        ),
+        () => _messages.add(_ChatEntry(text: error.message, isError: true)),
       );
       _scrollToLatest();
     } finally {
