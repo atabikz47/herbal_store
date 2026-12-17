@@ -22,7 +22,46 @@ class _RetryApi extends FakeStoreApi {
   }
 }
 
+class _MultiProductApi extends FakeStoreApi {
+  @override
+  Future<AssistantReply> askAssistant({
+    required String message,
+    required List<AssistantMessage> history,
+  }) async => AssistantReply(
+    message: 'Matching products',
+    recommendations: [
+      for (final product in testProducts.take(3))
+        AssistantRecommendation(product: product, evidence: product.name),
+    ],
+  );
+}
+
 void main() {
+  testWidgets('long replies show the first product without scrolling back', (
+    tester,
+  ) async {
+    final api = _MultiProductApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      Provider<StoreApi>.value(
+        value: api,
+        child: const MaterialApp(home: AssistantScreen()),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Show products');
+    await tester.tap(find.byTooltip('Send message'));
+    await tester.pumpAndSettle();
+    final viewport = tester.getRect(find.byType(ListView));
+    expect(
+      viewport.contains(tester.getCenter(find.text('Matching products'))),
+      isTrue,
+    );
+    expect(
+      viewport.contains(tester.getCenter(find.text(testProducts.first.name))),
+      isTrue,
+    );
+  });
+
   testWidgets(
     'retry restores the message and sends only recent successful exchanges',
     (tester) async {

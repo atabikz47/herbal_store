@@ -18,6 +18,7 @@ class AssistantScreen extends StatefulWidget {
 class _AssistantScreenState extends State<AssistantScreen> {
   final _input = TextEditingController();
   final _scrollController = ScrollController();
+  final _latestReply = GlobalKey();
   final _history = <AssistantMessage>[];
   final List<_ChatEntry> _messages = [
     const _ChatEntry(
@@ -78,13 +79,23 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   void _scrollToLatest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
+      if (!_scrollController.hasClients) return;
+      final reply = _latestReply.currentContext;
+      if (reply != null) {
+        // A single response with several product cards may be taller than
+        // the viewport. Start at the first result instead of the last card.
+        Scrollable.ensureVisible(
+          reply,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
+        return;
       }
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
     });
   }
 
@@ -121,7 +132,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 if (index == _messages.length) {
                   return const _TypingIndicator();
                 }
-                return _MessageBubble(entry: _messages[index]);
+                return _MessageBubble(
+                  key: !_isSending && index == _messages.length - 1
+                      ? _latestReply
+                      : null,
+                  entry: _messages[index],
+                );
               },
             ),
           ),
@@ -194,7 +210,7 @@ class _ChatEntry {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.entry});
+  const _MessageBubble({super.key, required this.entry});
 
   final _ChatEntry entry;
 
